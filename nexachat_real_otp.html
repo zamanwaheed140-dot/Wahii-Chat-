@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexaChat — Phone Verification</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/css/intlTelInput.css">
+<style>
+:root{color-scheme:dark;--bg:#071b1b;--panel:#102827;--muted:#a8bfba;--accent:#20c997;--line:#294542}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 10%,#16413a 0,transparent 35%),linear-gradient(145deg,#061514,#0b2422);font:16px system-ui,Arial;color:#effaf6;display:grid;place-items:center;padding:22px}
+.wrap{width:min(100%,440px)}.brand{display:flex;align-items:center;gap:12px;margin:0 0 22px}.logo{width:48px;height:48px;border-radius:16px;background:linear-gradient(135deg,#20c997,#087f69);display:grid;place-items:center;font-weight:900;font-size:23px;color:#03231d;box-shadow:0 8px 30px #20c99733}.brand h1{font-size:24px;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.card{background:#0e2624ed;border:1px solid var(--line);border-radius:24px;padding:26px;box-shadow:0 24px 80px #0007}.eyebrow{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase}.card h2{font-size:25px;margin:8px 0}.sub{color:var(--muted);line-height:1.5;font-size:14px;margin:0 0 22px}label{display:block;font-size:13px;color:#c8d9d4;margin:16px 0 8px}.iti{width:100%}.iti input{width:100%;height:52px;background:#071a19!important;color:white!important;border:1px solid #355550!important;border-radius:12px!important;padding-left:96px!important;font-size:16px}.iti__dropdown-content{background:#102827;color:white;border:1px solid var(--line)}.iti__country-list{background:#102827;color:white}.iti__country:hover,.iti__country.iti__highlight{background:#1a403a}.iti__search-input{background:#071a19;color:white;border:1px solid var(--line);padding:9px;width:95%;margin:8px}.otp{display:flex;gap:9px}.otp input{width:100%;height:54px;text-align:center;letter-spacing:7px;font-size:22px;background:#071a19;color:white;border:1px solid #355550;border-radius:12px;outline:none}.btn{width:100%;height:52px;margin-top:18px;border:0;border-radius:13px;background:linear-gradient(90deg,#20c997,#13ad8a);font-size:16px;font-weight:800;color:#05231c;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#173936;color:#eafff7;border:1px solid #315a52}.status{min-height:24px;margin-top:15px;font-size:13px;color:var(--muted);line-height:1.45}.status.error{color:#ff9a9a}.status.ok{color:#62e6b8}.note{font-size:12px;color:#9bb5ad;line-height:1.5;margin-top:18px}.hidden{display:none!important}.divider{height:1px;background:var(--line);margin:20px 0}.userbox{padding:14px;background:#09201d;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}.userbox strong{color:var(--accent)}a{color:#6de3c1}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="brand"><div class="logo">N</div><div><h1>NexaChat</h1><p>Private conversations start here</p></div></header>
+  <section class="card">
+    <div class="eyebrow">Secure sign in</div>
+    <h2 id="heading">Create your account</h2>
+    <p class="sub" id="intro">Choose your country, enter your mobile number, and we’ll send a real verification code by SMS.</p>
+
+    <div id="phoneStep">
+      <label for="phone">Mobile phone number</label>
+      <input id="phone" type="tel" autocomplete="tel" placeholder="Enter phone number">
+      <button class="btn" id="sendBtn">Send OTP by SMS</button>
+    </div>
+
+    <div id="otpStep" class="hidden">
+      <label for="otp">6-digit verification code</label>
+      <div class="otp"><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+      <button class="btn" id="verifyBtn">Verify & Create Account</button>
+      <button class="btn secondary" id="resendBtn">Send a new code</button>
+      <button class="btn secondary" id="changeBtn">Change phone number</button>
+    </div>
+
+    <div id="successStep" class="hidden">
+      <h2>Account verified</h2>
+      <p class="sub">Your phone number has been verified with Firebase Authentication.</p>
+      <div class="userbox" id="accountInfo"></div>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="recaptcha-container"></div>
+    <div class="divider"></div>
+    <p class="note">Real SMS delivery requires your own Firebase project, Phone sign-in enabled, an authorized website domain, and the Firebase configuration in this file. Firebase may apply SMS quotas, billing requirements, and country restrictions. Never share your OTP with anyone.</p>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/intlTelInput.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/utils.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* REQUIRED: Replace these values with the Web App config from your Firebase project. */
+const firebaseConfig = {
+  apiKey: "PASTE_YOUR_FIREBASE_API_KEY",
+  authDomain: "PASTE_YOUR_PROJECT_ID.firebaseapp.com",
+  projectId: "PASTE_YOUR_PROJECT_ID",
+  storageBucket: "PASTE_YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID",
+  appId: "PASTE_YOUR_FIREBASE_APP_ID"
+};
+
+const $ = id => document.getElementById(id);
+const status = $("status");
+const setStatus = (message, type="") => { status.textContent = message; status.className = "status " + type; };
+const configReady = !Object.values(firebaseConfig).some(v => String(v).startsWith("PASTE_"));
+let auth, db, confirmationResult, recaptchaVerifier, recaptchaWidgetId, currentE164 = "";
+
+const iti = window.intlTelInput($("phone"), {
+  initialCountry: "pk",
+  separateDialCode: true,
+  nationalMode: true,
+  autoPlaceholder: "polite",
+  formatOnDisplay: true,
+  nationalMode: true,
+  loadUtils: () => import("https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/utils.js")
+});
+
+function showStep(step) {
+  $("phoneStep").classList.toggle("hidden", step !== "phone");
+  $("otpStep").classList.toggle("hidden", step !== "otp");
+  $("successStep").classList.toggle("hidden", step !== "success");
+  $("heading").textContent = step === "phone" ? "Create your account" : step === "otp" ? "Verify your number" : "Welcome to NexaChat";
+  $("intro").textContent = step === "phone" ? "Choose your country, enter your mobile number, and we’ll send a real verification code by SMS." : step === "otp" ? "Enter the 6-digit code sent by SMS to " + currentE164 : "Your phone number is verified.";
+}
+function clearRecaptcha() {
+  if (recaptchaVerifier) {
+    try { recaptchaVerifier.clear(); } catch {}
+    recaptchaVerifier = null;
+  }
+  $("recaptcha-container").innerHTML = "";
+}
+function makeRecaptcha() {
+  clearRecaptcha();
+  recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "normal" });
+  return recaptchaVerifier.render();
+}
+function initializeFirebase() {
+  if (!configReady) {
+    setStatus("Setup required: add your Firebase Web App configuration in the code before using real SMS OTP.", "error");
+    $("sendBtn").disabled = true;
+    return;
+  }
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  auth.useDeviceLanguage();
+  db = getFirestore(app);
+  onAuthStateChanged(auth, user => {
+    if (user && user.phoneNumber) {
+      $("accountInfo").innerHTML = "<strong>Verified phone:</strong> " + user.phoneNumber + "<br><strong>User ID:</strong> " + user.uid;
+    }
+  });
+}
+initializeFirebase();
+
+async function sendOtp() {
+  if (!auth) return setStatus("Firebase is not configured yet. Add your project configuration first.", "error");
+  if (!iti.isValidNumber()) return setStatus("Please enter a valid phone number for the selected country.", "error");
+  currentE164 = iti.getNumber();
+  $("sendBtn").disabled = true;
+  setStatus("Preparing secure verification…");
+  try {
+    await makeRecaptcha();
+    confirmationResult = await signInWithPhoneNumber(auth, currentE164, recaptchaVerifier);
+    showStep("otp");
+    setStatus("SMS sent to " + currentE164 + ". Check your phone messages.", "ok");
+    $("otp").focus();
+  } catch (error) {
+    clearRecaptcha();
+    const messages = {
+      "auth/invalid-phone-number": "The phone number is invalid. Check the country and number.",
+      "auth/too-many-requests": "Too many attempts. Please wait and try again later.",
+      "auth/quota-exceeded": "Firebase SMS quota has been reached. Check your Firebase billing and limits.",
+      "auth/captcha-check-failed": "The security check failed. Refresh the page and try again.",
+      "auth/operation-not-allowed": "Phone sign-in is not enabled in Firebase Authentication."
+    };
+    setStatus(messages[error.code] || ("Could not send SMS: " + (error.message || error.code)), "error");
+  } finally {
+    $("sendBtn").disabled = false;
+  }
+}
+async function verifyOtp() {
+  const code = $("otp").value.replace(/\D/g, "");
+  if (!confirmationResult) return setStatus("Request an OTP first.", "error");
+  if (code.length !== 6) return setStatus("Enter all 6 digits of the SMS code.", "error");
+  $("verifyBtn").disabled = true;
+  setStatus("Verifying code…");
+  try {
+    const result = await confirmationResult.confirm(code);
+    const user = result.user;
+    await setDoc(doc(db, "users", user.uid), {
+      uid: user.uid,
+      phoneNumber: user.phoneNumber,
+      createdAt: serverTimestamp(),
+      lastLoginAt: serverTimestamp()
+    }, { merge: true });
+    showStep("success");
+    setStatus("Your account has been created and your phone number is verified.", "ok");
+    clearRecaptcha();
+  } catch (error) {
+    const msg = error.code === "auth/invalid-verification-code" ? "Incorrect code. Check the SMS and try again." :
+      error.code === "auth/code-expired" ? "This code has expired. Request a new OTP." :
+      "Verification failed: " + (error.message || error.code);
+    setStatus(msg, "error");
+  } finally {
+    $("verifyBtn").disabled = false;
+  }
+}
+$("sendBtn").addEventListener("click", sendOtp);
+$("verifyBtn").addEventListener("click", verifyOtp);
+$("resendBtn").addEventListener("click", async () => { $("otp").value = ""; await sendOtp(); });
+$("changeBtn").addEventListener("click", () => { confirmationResult = null; clearRecaptcha(); showStep("phone"); setStatus("Enter the correct phone number."); });
+$("otp").addEventListener("input", () => { $("otp").value = $("otp").value.replace(/\D/g, "").slice(0,6); });
+$("phone").addEventListener("keydown", e => { if (e.key === "Enter") sendOtp(); });
+</script>
+</body>
+</html>
